@@ -1,0 +1,261 @@
+paths:
+  dataset_csv: data/bl_v3_dataset_21d.csv
+  ohlc_parquet: data/ohlc_all.parquet
+  predictions_dir: data/predictions_basic7_21d
+  all_predictions_out: outputs/all_predictions_basic7_21d.parquet
+  bl_outputs_dir: outputs/bl_nrmse_basic7_21d
+  tnx_cache: outputs/bl_nrmse_basic7_21d/yields_TNX.parquet
+  kronos_finetune_dir: outputs/kronos_finetuned
+assets:
+- AAPL
+- AMZN
+- BRK-B
+- CAT
+- COST
+- CVX
+- EQIX
+- GE
+- GOOGL
+- JPM
+- LIN
+- LLY
+- META
+- NEE
+- NVDA
+- PLD
+- SHW
+- SO
+- TSLA
+- UNH
+- WMT
+- XOM
+predict:
+  train_from_scratch:
+  - RandomForest
+  - LightGBM
+  - Ridge
+  - Lasso
+  - MLP
+  - LSTM
+  - Transformer
+  drop_features:
+  - close
+  - MarketCap_USD
+  - MarketCap_Weight
+  fillna_value: 0.0
+  target_col: target_21d
+  lightgbm_params:
+    n_estimators: 500
+    learning_rate: 0.05
+    num_leaves: 31
+    min_child_samples: 20
+    subsample: 0.8
+    colsample_bytree: 0.8
+    reg_alpha: 0.1
+    reg_lambda: 0.1
+    random_state: 42
+    verbose: -1
+  catboost_params:
+    iterations: 500
+    learning_rate: 0.05
+    depth: 6
+    l2_leaf_reg: 3.0
+    random_seed: 42
+    verbose: 0
+  ensemble_weights:
+    LightGBM: 0.5
+    CatBoost: 0.5
+  ridge_calibration:
+    enabled: true
+    alpha: 1.0
+    min_view_obs: 30
+  dl:
+    lookback: 30
+    batch_size: 256
+    weight_decay: 1.0e-05
+    seed: 42
+    small:
+      d_model: 64
+      n_heads: 4
+      n_layers: 2
+      dropout: 0.2
+      max_epochs: 60
+      patience: 8
+      lr: 0.0005
+    large:
+      d_model: 128
+      n_heads: 8
+      n_layers: 4
+      dropout: 0.25
+      max_epochs: 80
+      patience: 12
+      lr: 0.0003
+    xl:
+      d_model: 256
+      n_heads: 8
+      n_layers: 6
+      dropout: 0.3
+      max_epochs: 80
+      patience: 12
+      lr: 0.0002
+    patchtst_patch_len: 5
+    patchtst_stride: 5
+    models:
+      Transformer_S:
+        arch: transformer
+        size: small
+      PatchTST_S:
+        arch: patchtst
+        size: small
+      TFT_S:
+        arch: tft
+        size: small
+      Transformer_L:
+        arch: transformer
+        size: large
+      PatchTST_L:
+        arch: patchtst
+        size: large
+      TFT_L:
+        arch: tft
+        size: large
+      Transformer_XL:
+        arch: transformer
+        size: xl
+      PatchTST_XL:
+        arch: patchtst
+        size: xl
+      TFT_XL:
+        arch: tft
+        size: xl
+      LSTM_L:
+        arch: lstm
+        size: large
+      CNN1D_L:
+        arch: cnn1d
+        size: large
+      MLP_L:
+        arch: mlp
+        size: large
+  ensembles:
+    threeway_dl_members:
+    - Transformer_L
+    - PatchTST_L
+    - TFT_L
+    fourway_extra: LGB_CB_Ensemble
+    sixway_diverse_extras:
+    - LSTM_L
+    - CNN1D_L
+    - MLP_L
+    signacc_softmax_temp: 50.0
+    grid_search_n_grid: 10
+    ridge_per_asset_min_view_obs: 30
+    ridge_global_min_view_obs: 100
+  kronos:
+    repo_path: C:/Users/탁준혁/Desktop/jay/capstone/kronos/Kronos_repo
+    pretrained_predictor: NeoQuasar/Kronos-small
+    pretrained_tokenizer: NeoQuasar/Kronos-Tokenizer-base
+    sample_count: 5
+    T: 0.7587799816000169
+    top_p: 0.8921314624626547
+    lookback: 400
+    horizon_days: 21
+    batch_size: 64
+    max_context: 512
+    ft_cutoff_date: '2023-04-24'
+    ft_lookback: 400
+    ft_predict_window: 21
+    ft_clip: 5.0
+    ft_batch_size: 64
+    ft_epochs: 8
+    ft_lr: 1.0e-06
+    ft_weight_decay: 0.1
+    ft_train_ratio: 0.9
+    ft_seed: 42
+  target_prefix: Return_21d_
+  dl_source_dir: data/predictions_21d
+  rf_params:
+    n_estimators: 500
+    max_features: sqrt
+    min_samples_leaf: 20
+    n_jobs: -1
+    random_state: 42
+  ridge_params:
+    alpha: 1.0
+    fit_intercept: true
+    random_state: 42
+  lasso_params:
+    alpha: 0.001
+    fit_intercept: true
+    max_iter: 20000
+    random_state: 42
+  mlp_params:
+    hidden_layer_sizes:
+    - 128
+    - 64
+    - 32
+    activation: relu
+    solver: adam
+    alpha: 0.0001
+    batch_size: 256
+    learning_rate_init: 0.001
+    max_iter: 200
+    early_stopping: true
+    validation_fraction: 0.1
+    n_iter_no_change: 8
+    random_state: 42
+walk_forward:
+  initial_train_days: 2520
+  view_build_days: 252
+  test_days: 84
+  step_days: 84
+models:
+- name: RandomForest
+  include: true
+  group: Tree
+- name: LightGBM
+  include: true
+  group: Tree
+- name: Ridge
+  include: true
+  group: Linear
+- name: Lasso
+  include: true
+  group: Linear
+- name: MLP
+  include: true
+  group: NN_tabular
+- name: LSTM
+  include: true
+  group: NN_seq
+- name: Transformer
+  include: true
+  group: NN_seq
+bl:
+  horizon_days: 21
+  rebal_days: 21
+  T_win: 252
+  epsilon_nrmse: 0.05
+  lambda_floor: 1.0
+  rf_source: ^TNX
+  rf_periodicity: 252
+  taus:
+  - name: 1_over_T
+    value: 0.003968253968253968
+  - name: '0.025'
+    value: 0.025
+  - name: '0.05'
+    value: 0.05
+  omega_types:
+  - Main
+  - Robust
+  include_noview_baseline: true
+  mvo:
+    long_only: true
+    sum_to_one: true
+    weight_lower_bound: 0.0
+    weight_upper_bound: 1.0
+    solver_primary: OSQP
+    solver_fallback:
+    - ECOS
+    - SCS

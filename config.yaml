@@ -1,0 +1,301 @@
+# =============================================================================
+# bl_pipeline/config.yaml
+# Single source of truth for predict.py and bl_modeling.py
+# =============================================================================
+
+paths:
+  dataset_csv: "data/bl_v3_dataset.csv"
+  ohlc_parquet: "data/ohlc_all.parquet"
+  predictions_dir: "data/predictions"
+  all_predictions_out: "outputs/all_predictions.parquet"
+  bl_outputs_dir: "outputs/bl_nrmse"
+  tnx_cache: "outputs/bl_nrmse/yields_TNX.parquet"
+  kronos_finetune_dir: "outputs/kronos_finetuned"
+
+# 22-asset universe
+assets:
+  - AAPL
+  - AMZN
+  - BRK-B
+  - CAT
+  - COST
+  - CVX
+  - EQIX
+  - GE
+  - GOOGL
+  - JPM
+  - LIN
+  - LLY
+  - META
+  - NEE
+  - NVDA
+  - PLD
+  - SHW
+  - SO
+  - TSLA
+  - UNH
+  - WMT
+  - XOM
+
+# =============================================================================
+# predict.py: walk-forward ML training + prediction
+# =============================================================================
+predict:
+  # List of model names to train from scratch in this run.
+  # Anything in the `models` list below but missing here will be loaded from
+  # data/predictions/{name}.parquet (bundled).
+  # NOTE: training all 33 from scratch takes ~5-8 hours on a single GPU.
+  #       Kronos requires predict.kronos.repo_path -> local Kronos repo.
+  train_from_scratch:
+    # GBM (CPU, ~minutes)
+    - LightGBM
+    - CatBoost
+    - LGB_CB_Ensemble
+    # DL Small (GPU, ~5min each)
+    - Transformer_S
+    - PatchTST_S
+    - TFT_S
+    # DL Large (GPU, ~20min each)
+    - Transformer_L
+    - PatchTST_L
+    - TFT_L
+    # DL XL (GPU, ~40min each)
+    - Transformer_XL
+    - PatchTST_XL
+    - TFT_XL
+    # Diverse DL (GPU, ~10min each)
+    - LSTM_L
+    - CNN1D_L
+    - MLP_L
+    # Ensembles (cheap; depend on DL/GBM base predictions)
+    - Ens_3way_DL
+    - Ens_4way_DL_GBM
+    - Ens_3way_equal
+    - Ens_3way_inv_nrmse
+    - Ens_3way_inv_mae
+    - Ens_3way_signacc_softmax
+    - Ens_3way_grid_optimal
+    - Ens_3way_ridge_global_a1
+    - Ens_3way_ridge_per_asset_a1
+    - Ens_3way_ridge_per_asset_a10
+    - Ens_6way_equal
+    - Ens_6way_ridge_global_a1
+    - Ens_6way_ridge_per_asset_a1
+    - Ens_6way_ridge_per_asset_a5
+    # Kronos (GPU; requires predict.kronos.repo_path)
+    - Kronos_zeroshot_raw
+    - Kronos_zeroshot_cal
+    - Kronos_finetuned_raw
+    - Kronos_finetuned_cal
+
+  # Feature handling (used by GBM AND DL trainers)
+  drop_features: ["close", "MarketCap_USD", "MarketCap_Weight"]
+  fillna_value: 0.0
+  target_col: "target_5d"
+
+  # GBM hyperparameters (LightGBM, CatBoost)
+  lightgbm_params:
+    n_estimators: 500
+    learning_rate: 0.05
+    num_leaves: 31
+    min_child_samples: 20
+    subsample: 0.8
+    colsample_bytree: 0.8
+    reg_alpha: 0.1
+    reg_lambda: 0.1
+    random_state: 42
+    verbose: -1
+
+  catboost_params:
+    iterations: 500
+    learning_rate: 0.05
+    depth: 6
+    l2_leaf_reg: 3.0
+    random_seed: 42
+    verbose: 0
+
+  ensemble_weights:    # for LGB_CB_Ensemble (50/50 average)
+    LightGBM: 0.5
+    CatBoost: 0.5
+
+  # Per (fold, asset) Ridge recalibration on view_build
+  ridge_calibration:
+    enabled: true
+    alpha: 1.0
+    min_view_obs: 30
+
+  # DL architectures: shared training loop, per-size hyperparameters
+  dl:
+    # Shared across all DL variants
+    lookback: 30
+    batch_size: 256
+    weight_decay: 0.00001
+    seed: 42
+
+    # Size presets
+    small:
+      d_model: 64
+      n_heads: 4
+      n_layers: 2
+      dropout: 0.20
+      max_epochs: 60
+      patience: 8
+      lr: 0.0005
+    large:
+      d_model: 128
+      n_heads: 8
+      n_layers: 4
+      dropout: 0.25
+      max_epochs: 80
+      patience: 12
+      lr: 0.0003
+    xl:
+      d_model: 256
+      n_heads: 8
+      n_layers: 6
+      dropout: 0.30
+      max_epochs: 80
+      patience: 12
+      lr: 0.0002
+
+    # Architecture-specific extras (only for PatchTST)
+    patchtst_patch_len: 5
+    patchtst_stride: 5
+
+    # Per-model mapping: which arch + which size preset
+    models:
+      Transformer_S:  {arch: transformer, size: small}
+      PatchTST_S:     {arch: patchtst,    size: small}
+      TFT_S:          {arch: tft,         size: small}
+      Transformer_L:  {arch: transformer, size: large}
+      PatchTST_L:     {arch: patchtst,    size: large}
+      TFT_L:          {arch: tft,         size: large}
+      Transformer_XL: {arch: transformer, size: xl}
+      PatchTST_XL:    {arch: patchtst,    size: xl}
+      TFT_XL:         {arch: tft,         size: xl}
+      LSTM_L:         {arch: lstm,        size: large}
+      CNN1D_L:        {arch: cnn1d,       size: large}
+      MLP_L:          {arch: mlp,         size: large}
+
+  # Ensemble configuration
+  ensembles:
+    # 3-way DL ensemble base members
+    threeway_dl_members:
+      - Transformer_L
+      - PatchTST_L
+      - TFT_L
+    # 4-way (3 DL + GBM ensemble)
+    fourway_extra: LGB_CB_Ensemble
+    # 6-way diverse (3 DL + LSTM/CNN1D/MLP)
+    sixway_diverse_extras:
+      - LSTM_L
+      - CNN1D_L
+      - MLP_L
+
+    # signacc softmax temperature
+    signacc_softmax_temp: 50.0
+    # grid search granularity for grid_optimal (n_grid+1 simplex points)
+    grid_search_n_grid: 10
+    # Ridge meta-learner hyperparams
+    ridge_per_asset_min_view_obs: 30
+    ridge_global_min_view_obs: 100
+
+  # Kronos foundation model
+  kronos:
+    repo_path: "C:/Users/탁준혁/Desktop/jay/capstone/bl_pipeline/bl_pipeline/Kronos_repo" # absolute path to Kronos repo (containing model/) — null disables Kronos
+    pretrained_predictor: "NeoQuasar/Kronos-small"
+    pretrained_tokenizer: "NeoQuasar/Kronos-Tokenizer-base"
+    # Inference (HPO-tuned best)
+    sample_count: 5
+    T: 0.7587799816000169
+    top_p: 0.8921314624626547
+    lookback: 400
+    horizon_days: 5
+    batch_size: 64
+    max_context: 512
+    # Fine-tuning (only used if Kronos_finetuned_* requested)
+    ft_cutoff_date: "2023-04-24"     # strict cutoff (fold 0 view_start)
+    ft_lookback: 400
+    ft_predict_window: 5
+    ft_clip: 5.0
+    ft_batch_size: 64
+    ft_epochs: 8
+    ft_lr: 0.000001
+    ft_weight_decay: 0.1
+    ft_train_ratio: 0.9
+    ft_seed: 42
+
+# Walk-forward parameters (expanding 5-fold)
+walk_forward:
+  initial_train_days: 2520
+  view_build_days: 252
+  test_days: 84
+  step_days: 84
+
+# Models to include in the consolidated predictions parquet.
+models:
+  # ----- GBM -----
+  - {name: LightGBM,                     include: true,  group: GBM}
+  - {name: CatBoost,                     include: true,  group: GBM}
+  - {name: LGB_CB_Ensemble,              include: true,  group: GBM}
+  # ----- DL Small -----
+  - {name: Transformer_S,                include: true,  group: DL_Small}
+  - {name: PatchTST_S,                   include: true,  group: DL_Small}
+  - {name: TFT_S,                        include: true,  group: DL_Small}
+  # ----- DL Large -----
+  - {name: Transformer_L,                include: true,  group: DL_Large}
+  - {name: PatchTST_L,                   include: true,  group: DL_Large}
+  - {name: TFT_L,                        include: true,  group: DL_Large}
+  # ----- DL XL -----
+  - {name: Transformer_XL,               include: true,  group: DL_XL}
+  - {name: PatchTST_XL,                  include: true,  group: DL_XL}
+  - {name: TFT_XL,                       include: true,  group: DL_XL}
+  # ----- Diverse backbones -----
+  - {name: LSTM_L,                       include: true,  group: Diverse}
+  - {name: CNN1D_L,                      include: true,  group: Diverse}
+  - {name: MLP_L,                        include: true,  group: Diverse}
+  # ----- Ensembles -----
+  - {name: Ens_3way_DL,                  include: true,  group: Ensemble_3way}
+  - {name: Ens_4way_DL_GBM,              include: true,  group: Ensemble_4way}
+  - {name: Ens_3way_equal,               include: true,  group: Ensemble_3way}
+  - {name: Ens_3way_inv_nrmse,           include: true,  group: Ensemble_3way}
+  - {name: Ens_3way_inv_mae,             include: true,  group: Ensemble_3way}
+  - {name: Ens_3way_signacc_softmax,     include: true,  group: Ensemble_3way}
+  - {name: Ens_3way_grid_optimal,        include: true,  group: Ensemble_3way}
+  - {name: Ens_3way_ridge_global_a1,     include: true,  group: Ensemble_3way}
+  - {name: Ens_3way_ridge_per_asset_a1,  include: true,  group: Ensemble_3way}
+  - {name: Ens_3way_ridge_per_asset_a10, include: true,  group: Ensemble_3way}
+  - {name: Ens_6way_equal,               include: true,  group: Ensemble_6way}
+  - {name: Ens_6way_ridge_global_a1,     include: true,  group: Ensemble_6way}
+  - {name: Ens_6way_ridge_per_asset_a1,  include: true,  group: Ensemble_6way}
+  - {name: Ens_6way_ridge_per_asset_a5,  include: true,  group: Ensemble_6way}
+  # ----- Kronos -----
+  - {name: Kronos_zeroshot_raw,          include: true,  group: Kronos}
+  - {name: Kronos_zeroshot_cal,          include: true,  group: Kronos}
+  - {name: Kronos_finetuned_raw,         include: true,  group: Kronos}
+  - {name: Kronos_finetuned_cal,         include: true,  group: Kronos}
+
+# =============================================================================
+# bl_modeling.py: Black-Litterman experiment
+# =============================================================================
+bl:
+  horizon_days: 5
+  rebal_days: 5
+  T_win: 252
+  epsilon_nrmse: 0.05
+  lambda_floor: 1.0
+  rf_source: "^TNX"
+  rf_periodicity: 252
+  taus:
+    - {name: "1_over_T", value: 0.003968253968253968}
+    - {name: "0.025",    value: 0.025}
+    - {name: "0.05",     value: 0.05}
+  omega_types: ["Main", "Robust"]
+  include_noview_baseline: true
+  mvo:
+    long_only: true
+    sum_to_one: true
+    weight_lower_bound: 0.0
+    weight_upper_bound: 1.0
+    solver_primary: "OSQP"
+    solver_fallback: ["ECOS", "SCS"]

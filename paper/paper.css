@@ -1,0 +1,182 @@
+/* Academic paper print stylesheet — for Chrome headless --print-to-pdf */
+
+@page {
+  size: A4;
+  margin: 25mm 22mm 25mm 22mm;
+}
+
+html {
+  font-size: 11pt;
+}
+
+body {
+  font-family: "Cambria", "Times New Roman", "Malgun Gothic", serif;
+  line-height: 1.45;
+  color: #000;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  text-align: justify;
+  hyphens: auto;
+}
+
+/* Title block */
+h1.title {
+  font-size: 16pt;
+  font-weight: 700;
+  text-align: center;
+  margin: 0 0 14pt 0;
+  line-height: 1.25;
+}
+
+/* Section headings */
+h1 {
+  font-size: 14pt;
+  margin-top: 18pt;
+  margin-bottom: 6pt;
+  page-break-after: avoid;
+  border-bottom: 1.5pt solid #000;
+  padding-bottom: 2pt;
+}
+h2 {
+  font-size: 12pt;
+  font-weight: 700;
+  margin-top: 14pt;
+  margin-bottom: 4pt;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 11pt;
+  font-weight: 700;
+  font-style: italic;
+  margin-top: 10pt;
+  margin-bottom: 3pt;
+  page-break-after: avoid;
+}
+
+/* Abstract */
+h2#abstract + p,
+section[id="abstract"] p {
+  font-size: 10pt;
+  margin-left: 24pt;
+  margin-right: 24pt;
+  text-align: justify;
+}
+
+/* Paragraphs */
+p {
+  margin: 0 0 8pt 0;
+  text-indent: 0;
+  orphans: 3;
+  widows: 3;
+}
+
+/* Tables — important for our Appendices */
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 8pt 0 12pt 0;
+  font-size: 9.5pt;
+  page-break-inside: auto;
+}
+table thead {
+  display: table-header-group;
+  background: #2a3f5f;
+  color: white;
+}
+th, td {
+  border: 0.5pt solid #888;
+  padding: 3pt 5pt;
+  text-align: right;
+}
+th:first-child, td:first-child,
+th:nth-child(2), td:nth-child(2) {
+  text-align: left;
+}
+tr {
+  page-break-inside: avoid;
+}
+tr:nth-child(even) {
+  background: #f6f6f6;
+}
+
+/* Code */
+code {
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 9.5pt;
+  background: #f0f2f4;
+  padding: 0 3pt;
+  border-radius: 2pt;
+}
+pre code {
+  display: block;
+  padding: 6pt 9pt;
+  border: 0.5pt solid #ccc;
+  background: #fbfbfb;
+}
+
+/* Lists */
+ul, ol {
+  margin: 6pt 0 8pt 0;
+  padding-left: 22pt;
+}
+li {
+  margin-bottom: 3pt;
+}
+
+/* Links — keep blue & underline for clickable PDF */
+a {
+  color: #1a3d7a;
+  text-decoration: none;
+}
+a:hover { text-decoration: underline; }
+
+/* Equations — KaTeX rendered */
+.katex {
+  font-size: 1.0em !important;
+}
+.katex-display {
+  margin: 8pt 0 !important;
+}
+
+/* References — hanging indent */
+section#references p,
+#refs p,
+h2#references ~ p {
+  padding-left: 18pt;
+  text-indent: -18pt;
+  font-size: 10pt;
+  margin-bottom: 4pt;
+}
+
+/* Page breaks */
+h1#appendix,
+h2[id^="appendix"] {
+  page-break-before: always;
+}
+
+/* TOC styling (optional, if pandoc generates one) */
+nav#TOC {
+  display: none; /* hide pandoc TOC in print, we have natural section flow */
+}
+
+/* Bold inside tables */
+td b { color: #000; }
+
+/* Footnotes (if any) */
+.footnote {
+  font-size: 9pt;
+}
+
+/* Image / figures */
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Print-specific tweaks */
+@media print {
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  table thead { background: #2a3f5f !important; color: white !important; }
+  tr:nth-child(even) { background: #f6f6f6 !important; }
+}

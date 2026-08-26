@@ -1,0 +1,220 @@
+paths:
+  dataset_csv: data\bl_v4_dataset_dj30_63d.csv
+  predictions_dir: data/predictions_dj30_63d
+  all_predictions_out: outputs/all_predictions_dj30_63d.parquet
+  bl_outputs_dir: outputs/bl_nrmse_dj30_63d
+  tnx_cache: outputs/bl_nrmse_dj30_63d/yields_TNX.parquet
+assets:
+- AA
+- AAPL
+- AMGN
+- AMZN
+- AXP
+- BA
+- BAC
+- CAT
+- CRM
+- CSCO
+- CVX
+- DD
+- DIS
+- DOW
+- GE
+- GS
+- HD
+- HON
+- HPQ
+- IBM
+- INTC
+- JNJ
+- JPM
+- KO
+- MCD
+- MMM
+- MRK
+- MSFT
+- NKE
+- NVDA
+- PFE
+- PG
+- RTX
+- SHW
+- T
+- TRV
+- UNH
+- V
+- VZ
+- WMT
+- XOM
+universe:
+  name: DJ30
+  time_varying: true
+  min_active_assets: 10
+predict:
+  train_from_scratch:
+  - RandomForest
+  - LightGBM
+  - Ridge
+  - Lasso
+  - MLP
+  - LSTM
+  - Transformer
+  drop_features:
+  - close
+  - MarketCap_USD
+  - MarketCap_Weight
+  fillna_value: 0.0
+  target_col: target_63d
+  target_prefix: Return_63d_
+  ridge_calibration:
+    enabled: true
+    alpha: 1.0
+    min_view_obs: 30
+  hpo:
+    enabled: true
+    ridge:
+      alpha_grid:
+      - 0.0001
+      - 0.001
+      - 0.01
+      - 0.1
+      - 1.0
+      - 3.0
+      - 10.0
+      - 30.0
+      - 100.0
+      - 300.0
+      - 1000.0
+      - 3000.0
+      - 10000.0
+      - 30000.0
+      cv_splits: 5
+    lasso:
+      alpha_grid:
+      - 1.0e-07
+      - 3.0e-07
+      - 1.0e-06
+      - 3.0e-06
+      - 1.0e-05
+      - 3.0e-05
+      - 0.0001
+      - 0.0003
+      - 0.001
+      - 0.003
+      - 0.01
+      cv_splits: 5
+    rf:
+      n_iter: 20
+      cv_splits: 3
+      param_distributions:
+        n_estimators:
+        - 300
+        - 500
+        - 800
+        max_depth:
+        - null
+        - 8
+        - 16
+        - 32
+        min_samples_leaf:
+        - 5
+        - 10
+        - 20
+        - 50
+        max_features:
+        - sqrt
+        - 0.3
+        - 0.5
+        - 1.0
+    lightgbm:
+      n_trials: 30
+      cv_splits: 5
+    mlp:
+      cv_splits: 3
+      param_grid:
+        hidden_layer_sizes:
+        - - 64
+        - - 128
+          - 64
+        - - 128
+          - 64
+          - 32
+        - - 256
+          - 128
+          - 64
+        alpha:
+        - 1.0e-05
+        - 0.0001
+        - 0.001
+        learning_rate_init:
+        - 0.0001
+        - 0.001
+      base_params:
+        solver: adam
+        batch_size: 256
+        max_iter: 200
+        activation: relu
+    dl_seq:
+      n_trials: 20
+      lookback: 30
+      batch_size: 256
+      max_epochs: 60
+      patience: 8
+      retrain_max_epochs: 80
+      retrain_patience: 12
+  hpo_dir: outputs/hpo_params_dj30_63d
+walk_forward:
+  initial_train_days: 2311
+  view_build_days: 252
+  test_days: 63
+  step_days: 63
+bl:
+  horizon_days: 63
+  rebal_days: 63
+  T_win: 252
+  epsilon_nrmse: 0.05
+  lambda_floor: 1.0
+  rf_source: ^TNX
+  rf_periodicity: 252
+  taus:
+  - name: 1_over_T
+    value: 0.003968253968253968
+  - name: '0.025'
+    value: 0.025
+  - name: '0.05'
+    value: 0.05
+  omega_types:
+  - Main
+  - Robust
+  include_noview_baseline: true
+  mvo:
+    long_only: true
+    sum_to_one: true
+    weight_lower_bound: 0.0
+    weight_upper_bound: 1.0
+    solver_primary: OSQP
+    solver_fallback:
+    - ECOS
+    - SCS
+models:
+- name: RandomForest
+  include: true
+  group: Tree
+- name: LightGBM
+  include: true
+  group: Tree
+- name: Ridge
+  include: true
+  group: Linear
+- name: Lasso
+  include: true
+  group: Linear
+- name: MLP
+  include: true
+  group: NN_tabular
+- name: LSTM
+  include: true
+  group: NN_seq
+- name: Transformer
+  include: true
+  group: NN_seq
